@@ -1481,6 +1481,7 @@ describe("supabase sync", () => {
           unitPrice: 25,
           issueDate: "2026-06-12",
           invoiceEmails: "fiscal@cliente.com, financeiro@cliente.com",
+          omieTaxScenario: "Venda Concessionaria",
           futureBillingNfeNumber: "12345"
         }
       });
@@ -1492,6 +1493,8 @@ describe("supabase sync", () => {
         body: expect.objectContaining({
           payload: expect.objectContaining({
             invoiceEmails: "fiscal@cliente.com, financeiro@cliente.com",
+            // Cenario fiscal do cliente (ex.: concessionaria) -> codigo_cenario_impostos.
+            omieTaxScenario: "Venda Concessionaria",
             futureBillingNfeNumber: "12345"
           })
         })
@@ -1536,6 +1539,8 @@ describe("supabase sync", () => {
       const sent = invokeMock.mock.calls[0][1].body.payload as Record<string, unknown>;
       expect(sent.invoiceEmails).toBeUndefined();
       expect(sent.futureBillingNfeNumber).toBeUndefined();
+      // Sem cenario no cadastro: o OMIE usa o cenario padrao.
+      expect(sent.omieTaxScenario).toBeUndefined();
     } finally {
       database.close();
     }

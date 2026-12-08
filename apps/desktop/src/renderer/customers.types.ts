@@ -23,6 +23,8 @@ export interface CustomerCacheEntry {
   creditClosingDay: number | null;
   creditBoletoDays: number | null;
   nfRequired: boolean;
+  /** Cenario fiscal do OMIE das vendas do cliente (codigo ou nome). Nulo = padrao. */
+  omieTaxScenario?: string | null;
   creditPeriodicity: "monthly" | "biweekly" | "weekly";
   creditSecondClosingDay: number | null;
   creditSecondBoletoDays: number | null;
@@ -110,6 +112,7 @@ export interface CustomerFormData {
   creditClosingDay: string;
   creditBoletoDays: string;
   nfRequired: boolean;
+  omieTaxScenario: string;
   creditPeriodicity: "monthly" | "biweekly" | "weekly";
   creditSecondClosingDay: string;
   creditSecondBoletoDays: string;

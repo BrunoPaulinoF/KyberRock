@@ -1624,6 +1624,12 @@ export interface OmieBillingJobPayload {
    */
   invoiceEmails: string;
   /**
+   * Cenario fiscal (cenario de impostos) do OMIE configurado no cadastro do cliente — o
+   * codigo ou o nome, ex.: "Venda Concessionaria". Vai no `codigo_cenario_impostos` do
+   * pedido de venda; o edge troca o nome pelo codigo. Vazio = cenario padrao do OMIE.
+   */
+  omieTaxScenario?: string;
+  /**
    * Numero da NF-e de VENDA PARA ENTREGA FUTURA que esta carga esta entregando, resolvido
    * no cadastro do cliente pelo par (cliente, produto) — a nota e emitida por tipo de
    * produto, entao a pesagem de rachao sai com o numero da nota de rachao.
@@ -1696,6 +1702,7 @@ interface OrderCustomerRow {
   phone: string | null;
   email: string | null;
   fiscal_emails: string | null;
+  omie_tax_scenario: string | null;
   zipcode: string | null;
   address_street: string | null;
   address_number: string | null;
@@ -1775,6 +1782,7 @@ export function buildOmieBillingJob(
     ? (database
         .prepare(
           `SELECT omie_customer_id, legal_name, trade_name, document, phone, email, fiscal_emails,
+                  omie_tax_scenario,
                   zipcode, address_street, address_number, neighborhood, city, state
            FROM customers WHERE id = ?`
         )
@@ -1920,6 +1928,11 @@ export function buildOmieBillingJob(
         customerRow?.fiscal_emails,
         OMIE_ORDER_INVOICE_EMAIL_FIELD_MAX_LENGTH
       ),
+      // Cenario fiscal do cliente (ex.: "Venda Concessionaria"). So vai quando ha um:
+      // ausente, o OMIE segue no cenario padrao, como sempre.
+      ...(customerRow?.omie_tax_scenario?.trim()
+        ? { omieTaxScenario: customerRow.omie_tax_scenario.trim() }
+        : {}),
       // Retrato gravado no fechamento, nao o cadastro de agora: refaturar tem que
       // reenviar a MESMA nota que o cupom ja imprimiu, mesmo que o cadastro tenha
       // mudado desde entao.

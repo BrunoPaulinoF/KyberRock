@@ -106,6 +106,7 @@ const initialForm: CustomerFormData = {
   creditClosingDay: "",
   creditBoletoDays: "",
   nfRequired: true,
+  omieTaxScenario: "",
   creditPeriodicity: "monthly",
   creditSecondClosingDay: "",
   creditSecondBoletoDays: "",
@@ -869,6 +870,7 @@ export function CustomersView({
       creditClosingDay: customer.creditClosingDay != null ? String(customer.creditClosingDay) : "",
       creditBoletoDays: customer.creditBoletoDays != null ? String(customer.creditBoletoDays) : "",
       nfRequired: customer.nfRequired,
+      omieTaxScenario: customer.omieTaxScenario ?? "",
       creditPeriodicity: customer.creditPeriodicity ?? "monthly",
       creditSecondClosingDay:
         customer.creditSecondClosingDay != null ? String(customer.creditSecondClosingDay) : "",
@@ -1356,6 +1358,7 @@ export function CustomersView({
           creditClosingDay,
           creditBoletoDays,
           nfRequired: form.nfRequired,
+          omieTaxScenario: form.omieTaxScenario.trim() || null,
           creditPeriodicity,
           creditSecondClosingDay,
           creditSecondBoletoDays,
@@ -1410,6 +1413,7 @@ export function CustomersView({
           creditClosingDay: creditClosingDay ?? undefined,
           creditBoletoDays: creditBoletoDays ?? undefined,
           nfRequired: form.nfRequired,
+          omieTaxScenario: form.omieTaxScenario.trim() || undefined,
           creditPeriodicity,
           creditSecondClosingDay: creditSecondClosingDay ?? undefined,
           creditSecondBoletoDays: creditSecondBoletoDays ?? undefined,
@@ -1845,6 +1849,10 @@ export function CustomersView({
               customer.creditMode === "prepaid" ? "Debitar credito pre-pago" : "Nao debitar credito"
           },
           { label: "Exige nota fiscal", value: customer.nfRequired ? "Sim" : "Nao" },
+          {
+            label: "Cenario fiscal OMIE",
+            value: customer.omieTaxScenario?.trim() || "Padrao do OMIE"
+          },
           {
             label: "Bloqueado para faturamento",
             value: customer.omieBillingBlocked ? "Sim" : "Nao"
@@ -2515,6 +2523,18 @@ export function CustomersView({
                     />
                     Exige nota fiscal
                   </label>
+                  <Field
+                    label="Cenario fiscal OMIE"
+                    hint='Nome (ou codigo) do cenario fiscal do OMIE em que as vendas deste cliente saem, ex.: "Venda Concessionaria". Vazio = cenario padrao do OMIE.'
+                  >
+                    <input
+                      value={form.omieTaxScenario}
+                      onChange={(e) => setForm({ ...form, omieTaxScenario: e.target.value })}
+                      disabled={commercialIsReadOnly}
+                      style={getInputStyle(commercialIsReadOnly)}
+                      placeholder="Padrao do OMIE"
+                    />
+                  </Field>
                   <Field label="Observacoes internas" hint="Visivel apenas para a operacao">
                     <textarea
                       value={form.observations}

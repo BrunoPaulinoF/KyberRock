@@ -1198,6 +1198,7 @@ export type Database = {
           municipal_registration: string | null;
           neighborhood: string | null;
           nf_required: boolean | null;
+          omie_tax_scenario: string | null;
           observations: string | null;
           omie_billing_blocked: boolean;
           omie_customer_id: number | null;
@@ -1255,6 +1256,7 @@ export type Database = {
           municipal_registration?: string | null;
           neighborhood?: string | null;
           nf_required?: boolean | null;
+          omie_tax_scenario?: string | null;
           observations?: string | null;
           omie_billing_blocked?: boolean;
           omie_customer_id?: number | null;
@@ -1312,6 +1314,7 @@ export type Database = {
           municipal_registration?: string | null;
           neighborhood?: string | null;
           nf_required?: boolean | null;
+          omie_tax_scenario?: string | null;
           observations?: string | null;
           omie_billing_blocked?: boolean;
           omie_customer_id?: number | null;

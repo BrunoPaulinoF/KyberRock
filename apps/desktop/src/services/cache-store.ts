@@ -43,6 +43,8 @@ export interface CustomerCacheEntry {
   creditClosingDay: number | null;
   creditBoletoDays: number | null;
   nfRequired: boolean;
+  /** Cenario fiscal do OMIE das vendas do cliente (codigo ou nome). Nulo = padrao. */
+  omieTaxScenario: string | null;
   creditPeriodicity: "monthly" | "biweekly" | "weekly";
   creditSecondClosingDay: number | null;
   creditSecondBoletoDays: number | null;
@@ -242,6 +244,7 @@ interface CustomerRow {
   credit_closing_day: number | null;
   credit_boleto_days: number | null;
   nf_required: number;
+  omie_tax_scenario: string | null;
   credit_periodicity: "monthly" | "biweekly" | "weekly";
   credit_second_closing_day: number | null;
   credit_second_boleto_days: number | null;
@@ -395,6 +398,7 @@ function mapCustomer(row: CustomerRow): CustomerCacheEntry {
     creditClosingDay: row.credit_closing_day,
     creditBoletoDays: row.credit_boleto_days,
     nfRequired: row.nf_required === 1,
+    omieTaxScenario: row.omie_tax_scenario ?? null,
     creditPeriodicity: row.credit_periodicity,
     creditSecondClosingDay: row.credit_second_closing_day,
     creditSecondBoletoDays: row.credit_second_boleto_days,
@@ -909,7 +913,7 @@ export class CacheStore {
                 credit_limit_cents, credit_mode, open_receivables_cents, omie_billing_blocked,
                 source, sync_status, needs_push, last_synced_at, observations, default_carrier_id,
                 default_freight_modality, default_payment_term_id,
-                default_payment_method_id, credit_account_enabled, credit_closing_day, credit_boleto_days, nf_required,
+                default_payment_method_id, credit_account_enabled, credit_closing_day, credit_boleto_days, nf_required, omie_tax_scenario,
                 credit_periodicity, credit_second_closing_day, credit_second_boleto_days, credit_closing_weekday,
                 zipcode, address_street, address_number, address_complement, neighborhood, city, state, is_active
          FROM customers WHERE company_id = ? AND deleted_at IS NULL`
