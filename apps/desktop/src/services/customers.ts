@@ -26,6 +26,12 @@ export function normalizeCustomerEmails(value: string | null | undefined): strin
   return normalized.length > 0 ? normalized : null;
 }
 
+/** Cenario fiscal sem espacos nas pontas; vazio vira NULL (= cenario padrao do OMIE). */
+export function normalizeOmieTaxScenario(value: string | null | undefined): string | null {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text.length > 0 ? text : null;
+}
+
 export interface CreateCustomerInput {
   companyId: string;
   tradeName: string;
@@ -46,6 +52,11 @@ export interface CreateCustomerInput {
   creditClosingDay?: number | null;
   creditBoletoDays?: number | null;
   nfRequired?: boolean;
+  /**
+   * Cenario fiscal do OMIE das vendas deste cliente (codigo ou nome do cenario, ex.:
+   * "Venda Concessionaria"). Vazio = cenario padrao do OMIE.
+   */
+  omieTaxScenario?: string | null;
   creditPeriodicity?: "monthly" | "biweekly" | "weekly";
   creditSecondClosingDay?: number | null;
   creditSecondBoletoDays?: number | null;
@@ -80,6 +91,11 @@ export interface UpdateCustomerInput {
   creditClosingDay?: number | null;
   creditBoletoDays?: number | null;
   nfRequired?: boolean;
+  /**
+   * Cenario fiscal do OMIE das vendas deste cliente (codigo ou nome do cenario, ex.:
+   * "Venda Concessionaria"). Vazio = cenario padrao do OMIE.
+   */
+  omieTaxScenario?: string | null;
   creditPeriodicity?: "monthly" | "biweekly" | "weekly";
   creditSecondClosingDay?: number | null;
   creditSecondBoletoDays?: number | null;
@@ -117,6 +133,7 @@ export interface CustomerRow {
   credit_closing_day: number | null;
   credit_boleto_days: number | null;
   nf_required: number;
+  omie_tax_scenario: string | null;
   credit_periodicity: "monthly" | "biweekly" | "weekly";
   credit_second_closing_day: number | null;
   credit_second_boleto_days: number | null;
@@ -230,12 +247,12 @@ export function createCustomer(
         id, company_id, source, legal_name, trade_name, document, phone, email, fiscal_emails,
         credit_limit_cents, credit_mode, open_receivables_cents, omie_billing_blocked,
         observations, default_carrier_id, default_payment_term_id, default_payment_method_id,
-        credit_account_enabled, credit_closing_day, credit_boleto_days, nf_required,
+        credit_account_enabled, credit_closing_day, credit_boleto_days, nf_required, omie_tax_scenario,
         credit_periodicity, credit_second_closing_day, credit_second_boleto_days, credit_closing_weekday,
         zipcode, address_street, address_number,
         address_complement, neighborhood, city, state, sync_status, needs_push, local_updated_at, is_active,
         created_at, updated_at
-      ) VALUES (?, ?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, 1, ?, ?)`
+      ) VALUES (?, ?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, 1, ?, ?)`
     )
     .run(
       id,
@@ -257,6 +274,7 @@ export function createCustomer(
       input.creditClosingDay ?? null,
       input.creditBoletoDays ?? null,
       input.nfRequired === false ? 0 : 1,
+      normalizeOmieTaxScenario(input.omieTaxScenario),
       input.creditPeriodicity ?? "monthly",
       input.creditSecondClosingDay ?? null,
       input.creditSecondBoletoDays ?? null,
@@ -413,6 +431,10 @@ export function updateCustomer(
   if (input.nfRequired !== undefined) {
     sets.push("nf_required = ?");
     values.push(input.nfRequired ? 1 : 0);
+  }
+  if (input.omieTaxScenario !== undefined) {
+    sets.push("omie_tax_scenario = ?");
+    values.push(normalizeOmieTaxScenario(input.omieTaxScenario));
   }
   if (input.creditPeriodicity !== undefined) {
     sets.push("credit_periodicity = ?");

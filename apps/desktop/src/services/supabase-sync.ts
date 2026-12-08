@@ -2436,6 +2436,7 @@ interface LocalCommercialRow {
   default_payment_method_id: string | null;
   default_carrier_id: string | null;
   nf_required: number;
+  omie_tax_scenario: string | null;
   credit_mode: string;
   credit_account_enabled: number;
   credit_periodicity: string;
@@ -2458,7 +2459,7 @@ export function upsertCloudCustomers(
   commercialPolicy: PriceConflictPolicy = "local"
 ): number {
   const readLocalCommercial = database.prepare(
-    `SELECT needs_push, updated_at, deleted_at, default_payment_method_id, default_carrier_id, nf_required, credit_mode,
+    `SELECT needs_push, updated_at, deleted_at, default_payment_method_id, default_carrier_id, nf_required, omie_tax_scenario, credit_mode,
             credit_account_enabled, credit_periodicity, credit_closing_day,
             credit_second_closing_day, credit_boleto_days, credit_second_boleto_days,
             credit_closing_weekday
@@ -2468,12 +2469,12 @@ export function upsertCloudCustomers(
     INSERT INTO customers (
       id, company_id, omie_customer_id, source, legal_name, trade_name, document, phone, email,
       credit_limit_cents, open_receivables_cents, default_freight_modality, default_payment_term_id,
-      default_payment_method_id, default_carrier_id, nf_required, credit_mode,
+      default_payment_method_id, default_carrier_id, nf_required, omie_tax_scenario, credit_mode,
       credit_account_enabled, credit_periodicity, credit_closing_day, credit_second_closing_day,
       credit_boleto_days, credit_second_boleto_days, credit_closing_weekday,
       sync_status, is_active,
       created_at, updated_at, deleted_at, last_synced_at, needs_push
-    ) VALUES (?, ?, ?, 'hybrid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN 0 ELSE 1 END)
+    ) VALUES (?, ?, ?, 'hybrid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN 0 ELSE 1 END)
     ON CONFLICT(id) DO UPDATE SET
       company_id = excluded.company_id,
       -- Nunca apagar o codigo do OMIE que ja temos: sem ele o proximo push tenta um
@@ -2508,6 +2509,7 @@ export function upsertCloudCustomers(
       default_payment_method_id = excluded.default_payment_method_id,
       default_carrier_id = excluded.default_carrier_id,
       nf_required = excluded.nf_required,
+      omie_tax_scenario = excluded.omie_tax_scenario,
       credit_mode = excluded.credit_mode,
       credit_account_enabled = excluded.credit_account_enabled,
       credit_periodicity = excluded.credit_periodicity,
@@ -2587,6 +2589,7 @@ export function upsertCloudCustomers(
       commercial.defaultPaymentMethodId,
       commercial.defaultCarrierId,
       commercial.nfRequired,
+      commercial.omieTaxScenario,
       commercial.creditMode,
       commercial.creditAccountEnabled,
       commercial.creditPeriodicity,
@@ -2694,6 +2697,7 @@ function resolveCommercialBlock(
    */
   defaultCarrierRemoteId?: string | null;
   nfRequired: number;
+  omieTaxScenario: string | null;
   creditMode: string;
   creditAccountEnabled: number;
   creditPeriodicity: string;
@@ -2723,6 +2727,7 @@ function resolveCommercialBlock(
       defaultPaymentMethodId: local?.default_payment_method_id ?? null,
       defaultCarrierId: local?.default_carrier_id ?? null,
       nfRequired: localNfRequired,
+      omieTaxScenario: local?.omie_tax_scenario ?? null,
       creditMode: localCreditMode,
       creditAccountEnabled: localCreditAccountEnabled,
       creditPeriodicity: localCreditPeriodicity,
@@ -2750,6 +2755,11 @@ function resolveCommercialBlock(
       : (local?.default_carrier_id ?? null),
     defaultCarrierRemoteId: defaultCarrier.resolved ? defaultCarrier.remoteId : undefined,
     nfRequired: booleanToSql(row.nf_required, localNfRequired === 1),
+    // Coluna mais nova que o resto do bloco: enquanto a migracao `202612080001` nao roda na
+    // nuvem ela nem vem no pull, e "nao veio" nao pode apagar o cenario configurado aqui.
+    omieTaxScenario: Object.prototype.hasOwnProperty.call(row, "omie_tax_scenario")
+      ? nullableStringValue(row.omie_tax_scenario)
+      : (local?.omie_tax_scenario ?? null),
     creditMode: normalizeCreditMode(row.credit_mode, localCreditMode),
     creditAccountEnabled: booleanToSql(row.credit_account_enabled, localCreditAccountEnabled === 1),
     creditPeriodicity: normalizeCreditPeriodicity(row.credit_periodicity, localCreditPeriodicity),
@@ -5337,6 +5347,8 @@ export async function processOmieSyncQueue(
       localCarrierId?: string | null;
       carrier?: Record<string, unknown> | null;
       invoiceEmails?: string;
+      /** Cenario fiscal do OMIE do cliente (codigo ou nome). Ausente = padrao do OMIE. */
+      omieTaxScenario?: string;
       futureBillingNfeNumber?: string;
     };
 
@@ -5398,6 +5410,8 @@ export async function processOmieSyncQueue(
             // ja tem codigo OMIE — ou seja, no cliente ja sincronizado a lista de e-mails
             // do pedido nascia vazia mesmo com a aba Fiscal preenchida.
             invoiceEmails: payload.invoiceEmails || undefined,
+            // Cenario fiscal do cliente (ex.: "Venda Concessionaria") -> codigo_cenario_impostos.
+            omieTaxScenario: payload.omieTaxScenario || undefined,
             // Nota de entrega futura que esta carga esta entregando: o edge a coloca na
             // frente dos dados adicionais da NF. Vazio = sem entrega futura em aberto.
             futureBillingNfeNumber: payload.futureBillingNfeNumber || undefined,
@@ -6566,6 +6580,7 @@ export async function processFiscalBillingNow(
       ownVehicle?: boolean;
     } | null;
     invoiceEmails?: string;
+    omieTaxScenario?: string;
     futureBillingNfeNumber?: string;
   };
 
@@ -6610,6 +6625,7 @@ export async function processFiscalBillingNow(
           // Mesmos destinatarios da NF do fechamento: refaturar nao pode mandar o pedido
           // com a lista de e-mails vazia depois de o operador arrumar o cadastro.
           invoiceEmails: payload.invoiceEmails || undefined,
+          omieTaxScenario: payload.omieTaxScenario || undefined,
           // Mesmo carimbo do fechamento: refaturar nao pode perder a referencia da nota
           // de entrega futura que a carga esta entregando.
           futureBillingNfeNumber: payload.futureBillingNfeNumber || undefined,
@@ -7875,7 +7891,7 @@ const CADASTRO_PUSH_ENTITIES: readonly CadastroPushEntity[] = [
       table: "customers",
       alias: "c",
       columns:
-        "c.id, c.omie_customer_id, c.legal_name, c.trade_name, c.document, c.phone, c.email, c.credit_limit_cents, c.open_receivables_cents, c.default_freight_modality, c.default_payment_method_id, c.default_carrier_id, c.nf_required, c.credit_mode, c.credit_account_enabled, c.credit_periodicity, c.credit_closing_day, c.credit_second_closing_day, c.credit_boleto_days, c.credit_second_boleto_days, c.credit_closing_weekday, c.is_active, c.created_at, c.updated_at, c.deleted_at",
+        "c.id, c.omie_customer_id, c.legal_name, c.trade_name, c.document, c.phone, c.email, c.credit_limit_cents, c.open_receivables_cents, c.default_freight_modality, c.default_payment_method_id, c.default_carrier_id, c.nf_required, c.omie_tax_scenario, c.credit_mode, c.credit_account_enabled, c.credit_periodicity, c.credit_closing_day, c.credit_second_closing_day, c.credit_boleto_days, c.credit_second_boleto_days, c.credit_closing_weekday, c.is_active, c.created_at, c.updated_at, c.deleted_at",
       where: "c.company_id = @companyId"
     }),
     // O bloco comercial/credito e da balanca principal. A secundaria continua publicando o
@@ -7905,6 +7921,9 @@ const CADASTRO_PUSH_ENTITIES: readonly CadastroPushEntity[] = [
         default_payment_method_id: nullableStringValue(row.default_payment_method_id),
         default_carrier_id: nullableStringValue(row.default_carrier_id),
         nf_required: Number(row.nf_required ?? 1) === 1,
+        // Cenario fiscal do OMIE (coluna nova: sem a migracao `202612080001` o `desktop-sync`
+        // a descarta e grava o resto do cliente).
+        omie_tax_scenario: nullableStringValue(row.omie_tax_scenario),
         credit_mode: stringValue(row.credit_mode) || "normal",
         credit_account_enabled: Number(row.credit_account_enabled ?? 0) === 1,
         credit_periodicity: stringValue(row.credit_periodicity) || "monthly",

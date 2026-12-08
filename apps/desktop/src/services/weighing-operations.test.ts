@@ -1669,6 +1669,53 @@ describe("weighing operations", () => {
     }
   });
 
+  // Cenario fiscal por cliente: toda nota da concessionaria sai no cenario "Venda
+  // Concessionaria" do OMIE. O fechamento copia o que a aba Comercial guarda; cliente sem
+  // cenario nao manda o campo e o OMIE segue no padrao.
+  it("leva o cenario fiscal do cliente para o pedido do OMIE", () => {
+    const database = createDatabase();
+
+    try {
+      const identity = createIdentity(database);
+      insertCatalog(database);
+      database
+        .prepare(
+          `UPDATE customers
+             SET omie_customer_id = 456,
+                 document = '12345678000195',
+                 omie_tax_scenario = '  Venda Concessionaria  '
+           WHERE id = 'customer-1'`
+        )
+        .run();
+
+      const openAndClose = () => {
+        const operation = createWeighingOperation(database, {
+          identity,
+          customerId: "customer-1",
+          vehicleId: "vehicle-1",
+          driverId: "driver-1",
+          productId: "product-1",
+          entryWeightKg: 12_000
+        });
+        closeWeighingOperation(database, {
+          operationId: operation.id,
+          exitWeightKg: 18_500,
+          operationType: "invoice"
+        });
+        return buildOmieBillingJob(database, operation.id)!;
+      };
+
+      expect(openAndClose().payload.omieTaxScenario).toBe("Venda Concessionaria");
+
+      database
+        .prepare("UPDATE customers SET omie_tax_scenario = NULL WHERE id = 'customer-1'")
+        .run();
+      expect(openAndClose().payload.omieTaxScenario).toBeUndefined();
+    } finally {
+      database.close();
+    }
+  });
+
   it("leaves the order invoice recipients empty when the customer has no fiscal emails", () => {
     const database = createDatabase();
 

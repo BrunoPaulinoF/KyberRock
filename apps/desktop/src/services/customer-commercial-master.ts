@@ -119,6 +119,7 @@ export const MASTERED_CUSTOMER_FIELDS = [
   { input: "defaultPaymentMethodId", column: "default_payment_method_id", kind: "id" },
   { input: "defaultCarrierId", column: "default_carrier_id", kind: "id" },
   { input: "nfRequired", column: "nf_required", kind: "boolean" },
+  { input: "omieTaxScenario", column: "omie_tax_scenario", kind: "text" },
   { input: "creditMode", column: "credit_mode", kind: "text" },
   { input: "creditAccountEnabled", column: "credit_account_enabled", kind: "boolean" },
   { input: "creditPeriodicity", column: "credit_periodicity", kind: "text" },

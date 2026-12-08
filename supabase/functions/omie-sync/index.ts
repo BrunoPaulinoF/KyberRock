@@ -33,6 +33,11 @@ import {
 } from "../_shared/omie-customer-advances.ts";
 import { invoicesWithNumber, normalizeInvoiceNumber } from "../_shared/omie-invoice-items.ts";
 import {
+  extractOmieTaxScenarioRows,
+  parseOmieTaxScenarioCode,
+  pickOmieTaxScenarioCode
+} from "../_shared/omie-tax-scenario.ts";
+import {
   quarryToday,
   summarizeOpenReceivables,
   type OmieReceivableInvoiceRaw
@@ -319,6 +324,13 @@ type CreateOrderPayload = {
    * OMIE_DEFAULT_CATEGORY_CODE, o comportamento historico.
    */
   omieCategoryCode?: string | null;
+  /**
+   * Cenario fiscal do cliente (aba Comercial do cadastro): o codigo do cenario de impostos
+   * do OMIE ou o NOME dele, ex.: "Venda Concessionaria". Vai em
+   * `cabecalho.codigo_cenario_impostos` do pedido de venda (ver `resolveOmieTaxScenarioCode`).
+   * Ausente = cenario padrao do OMIE, o comportamento de sempre.
+   */
+  omieTaxScenario?: string | null;
   /**
    * Cadastro do cliente para criar/localizar no OMIE na hora do envio quando ele ainda
    * nao tem codigo OMIE (customerOmieId ausente/0). O edge faz find-or-create por CNPJ/CPF
@@ -3159,6 +3171,9 @@ async function submitOmieOrder(
     }
     const parcelamento = buildOrderParcelamento(payload);
     const salesOrderAdditionalData = buildSalesOrderAdditionalData(payload);
+    // Antes de montar o pedido: cenario pedido e nao encontrado PARA o envio (erro claro),
+    // em vez de deixar a NF sair no cenario padrao com os impostos errados.
+    const taxScenarioCode = await resolveOmieTaxScenarioCode(credentials, payload.omieTaxScenario);
     const buildSalesOrderBody = (invoiceEmails: string) => ({
       cabecalho: {
         codigo_pedido_integracao: integrationCode,
@@ -3168,6 +3183,8 @@ async function submitOmieOrder(
         // pronto para faturar, e a emissao da NF-e e feita DENTRO do OMIE.
         etapa: "50",
         ...parcelamento.cabecalho,
+        // Cenario fiscal do cliente (ex.: "Venda Concessionaria"); sem ele, o padrao do OMIE.
+        ...(taxScenarioCode !== null ? { codigo_cenario_impostos: taxScenarioCode } : {}),
         quantidade_itens: 1
       },
       det: [
@@ -3489,6 +3506,59 @@ function extractServiceOrderId(value: unknown): number | null {
 // primeira conta corrente cadastrada via ListarContasCorrentes e cacheamos por app_key.
 // Falhas de consulta nao sao cacheadas para permitir nova tentativa no proximo job.
 const omieAccountCodeCache = new Map<string, number>();
+
+// Cenarios fiscais por app_key: nome digitado -> nCodigo. Mudam raramente; a instancia da
+// Edge Function e curta, entao o cache so poupa a consulta dentro do mesmo lote.
+const omieTaxScenarioCache = new Map<string, number>();
+
+/**
+ * O `codigo_cenario_impostos` do pedido de venda a partir do que o cadastro do cliente
+ * guarda (codigo ou nome do cenario). `null` = nada configurado, vale o cenario padrao.
+ *
+ * Nome que o OMIE nao conhece (ou que dois cenarios ativos dividem) DERRUBA o envio com
+ * uma mensagem clara: mandar o pedido sem o cenario faria a nota da concessionaria sair
+ * com os impostos do cenario padrao, e isso so apareceria depois de emitida.
+ */
+async function resolveOmieTaxScenarioCode(
+  credentials: OmieCredentials,
+  configured: string | null | undefined
+): Promise<number | null> {
+  const wanted = typeof configured === "string" ? configured.trim() : "";
+  if (wanted.length === 0) return null;
+  const direct = parseOmieTaxScenarioCode(wanted);
+  if (direct !== null) return direct;
+
+  const cacheKey = `${credentials.appKey}:${wanted.toLowerCase()}`;
+  const cached = omieTaxScenarioCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const rows: ReturnType<typeof extractOmieTaxScenarioRows> = [];
+  for (let page = 1; page <= 20; page++) {
+    const response = await callOmie<
+      { nPagina: number; nRegPorPagina: number; cNome: string },
+      Record<string, unknown> | null
+    >(credentials, "/geral/cenarios/", "ListarCenarios", {
+      nPagina: page,
+      nRegPorPagina: 100,
+      cNome: ""
+    });
+    const pageRows = extractOmieTaxScenarioRows(response);
+    rows.push(...pageRows);
+    const totalPages = Number(response?.nTotPaginas ?? 0);
+    if (pageRows.length === 0 || !Number.isFinite(totalPages) || page >= totalPages) break;
+  }
+
+  const code = pickOmieTaxScenarioCode(rows, wanted);
+  if (code === null) {
+    throw new Error(
+      `Cenario fiscal "${wanted}" do cadastro do cliente nao encontrado no OMIE ` +
+        "(ou ha mais de um com esse nome). Confira o nome do cenario em Cenarios Fiscais " +
+        "no OMIE, ou informe o codigo dele, na aba Comercial do cliente."
+    );
+  }
+  omieTaxScenarioCache.set(cacheKey, code);
+  return code;
+}
 
 async function resolveOmieAccountCode(credentials: OmieCredentials): Promise<number | null> {
   const cached = omieAccountCodeCache.get(credentials.appKey);

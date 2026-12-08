@@ -84,6 +84,9 @@ export const MASTERED_CUSTOMER_COLUMNS = [
   "default_payment_method_id",
   "default_carrier_id",
   "nf_required",
+  // Cenario fiscal do OMIE (ex.: "Venda Concessionaria"): decide os impostos da NF, entao
+  // nao pode valer numa balanca e nao na outra.
+  "omie_tax_scenario",
   "credit_mode",
   "credit_account_enabled",
   "credit_periodicity",

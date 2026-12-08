@@ -2293,5 +2293,16 @@ CREATE TABLE IF NOT EXISTS cash_closings (
   UNIQUE (unit_id, closing_date)
 );
 `
+  },
+  {
+    version: 66,
+    name: "customer_omie_tax_scenario",
+    sql: `
+-- Cenario fiscal (cenario de impostos) do OMIE em que as vendas deste cliente saem: vai no
+-- \`codigo_cenario_impostos\` do pedido de venda. Vazio = o cenario padrao do OMIE, o
+-- comportamento de sempre. Aceita o codigo do cenario ou o NOME dele como esta no OMIE
+-- (ex.: "Venda Concessionaria"); o nome e trocado pelo codigo na hora do envio.
+ALTER TABLE customers ADD COLUMN omie_tax_scenario TEXT;
+`
   }
 ];
